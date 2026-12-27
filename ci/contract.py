@@ -46,8 +46,26 @@ def check(url):
         return 'configuration or transport failed'
 
 
+def snapshot(raw,slot,now):
+    try:
+        data=json.loads(raw)
+        checked,probe=data['checked'],data['probe']
+        if not slot or data['slot']!=slot or type(checked) is not int or type(probe) is not int:
+            return 'invalid snapshot'
+        if not 0<=now-checked<=3600:
+            return 'expired snapshot'
+        if data['state']=='ready' and data['ok'] is True and 0<=checked-probe<=900:
+            return 'passed'
+        return {'absent':'no measurement','stale':'stale probe','failed':'probe failed'}.get(data['state'],'invalid snapshot')
+    except Exception:
+        return 'invalid snapshot'
+
+
 if __name__=='__main__':
-    result=check(os.environ.pop('TEST_URL',''))
+    import time
+    raw=os.environ.pop('READINESS_SNAPSHOT','')
+    url=os.environ.pop('TEST_URL','')
+    result=check(url) if url or not raw else snapshot(raw,os.environ.get('SLOT'),int(time.time()))
     print(result)
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
         print('Test endpoint: '+result,file=summary)
