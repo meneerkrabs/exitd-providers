@@ -50,4 +50,6 @@ jobs:
       - name: Verify isolated test contract
         env:
           TEST_URL: ${{ secrets.TEST_URL }}
+          READINESS_SNAPSHOT: ${{ secrets.READINESS_SNAPSHOT }}
+          SLOT: ${{ matrix.slot }}
         run: python3 -I ci/contract.py
