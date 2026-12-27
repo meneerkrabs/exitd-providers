@@ -1,0 +1,53 @@
+name: Authorized integration contracts
+on:
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Environment to verify (empty runs enabled slots)
+        type: choice
+        options: [enabled, provider-01, provider-02, provider-03, provider-04, provider-05, provider-06, provider-07, provider-08, provider-09, provider-10, provider-11, provider-12, provider-13, provider-14, provider-15, provider-16, provider-17, provider-18, provider-19, provider-20, provider-21, provider-22, provider-23, provider-24, provider-25, provider-26, provider-27, provider-28]
+  schedule:
+    - cron: '27 5 * * *'
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.repository == 'meneerkrabs/exitd-providers' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ENABLED_SLOTS != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      slots: ${{ steps.select.outputs.slots }}
+    steps:
+      - id: select
+        env:
+          ENABLED: ${{ vars.ENABLED_SLOTS }}
+          REQUEST: ${{ inputs.slot }}
+        shell: python
+        run: |
+          import os,json
+          allowed=['provider-%02d'%i for i in range(1,29)]
+          requested=os.environ['REQUEST']
+          slots=[requested] if requested not in ('','enabled') else os.environ['ENABLED'].split()
+          if not set(slots)<=set(allowed) or len(slots)!=len(set(slots)): raise SystemExit('Invalid selection')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: print('slots='+json.dumps(slots),file=f)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print(f'Selected {len(slots)}/{len(allowed)}. Unselected slots are untested.',file=f)
+          if not slots: raise SystemExit('No contracts configured')
+  verify:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        slot: ${{ fromJSON(needs.plan.outputs.slots) }}
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.slot }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify isolated test contract
+        env:
+          TEST_URL: ${{ secrets.TEST_URL }}
+        run: python3 -I ci/contract.py
